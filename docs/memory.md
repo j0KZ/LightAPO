@@ -2,6 +2,13 @@
 
 Short internal handoff between models, chats and sessions. Newest entry first. Add date, commit/tag, files touched, summary, verification and open follow-ups. No secrets or machine-specific data.
 
+## 2026-12-23 - graphic EQ uses about half the CPU
+
+- `src/apo/apo_engine.cpp`: the audio and the filter are real, so the upper half of each 256-bin spectrum mirrors the lower half. `h_spec_` and `xhist` keep bins 0 to 128 and `process_block()` rebuilds the rest before the inverse FFT. A flat curve does not use this path.
+- `src/tests/test_engine.cpp`: two new checks, convolution across blocks and the 127-sample latency.
+- Verified: `scripts\build.bat` BUILD_OK, `test_engine` 286 PASS, `test_com` 15 PASS. The engine runs 1.8 times faster (stereo at 48 kHz went from 2.7 % to 1.5 % of one core on one PC) and differs from the previous one only by float rounding. Installed over 1.2.27 on one PC: quiet tones read back the right level from the meter, flat and with bands.
+- Same change for v1.2.29 in PR #1 of the j0KZ fork.
+
 ## 2026-12-22 - the window changes its size
 
 - Branch `redesign/15-resize`. `src/gui/window_fit.h` decides: with more room the page has more logical pixels (`g_client_w`, `g_client_h`); with less than 1120 x 728 everything gets smaller, down to 80 %. The curve, the meter, the 31 bands, the lists and the report grow, and the mixer shows more apps. Settings keeps its width.

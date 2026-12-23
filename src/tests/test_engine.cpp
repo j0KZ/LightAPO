@@ -129,6 +129,33 @@ static void run_checks()
     g = gain_db(cfg, 100.0);
     check(std::fabs(g) < 0.1, "+6 dB band leaves 100 Hz alone", g);
 
+    // Four pulses must come out as four delayed copies of the response to one pulse.
+    cfg = flat;
+    for (size_t i = 0; i < cfg.bands.size(); i++)
+        cfg.bands[i].gain = i % 2 ? 6.0 : -6.0;
+    {
+        const unsigned at[] = { 0, 100, 1000, 5003 }, frames = 24000;
+        const float height[] = { 0.5f, -0.25f, 0.3f, 0.2f };
+        std::vector<float> one(frames), four(frames), h(frames), out(frames);
+        one[0] = 1.0f;
+        for (int i = 0; i < 4; i++)
+            four[at[i]] = height[i];
+        EqEngine a, b;
+        bool ok = a.init(cfg, 48000.0, 1) && b.init(cfg, 48000.0, 1);
+        a.process(h.data(), one.data(), frames);
+        b.process(out.data(), four.data(), frames);
+        double worst = ok ? 0.0 : 1.0;
+        for (unsigned n = 0; n < frames; n++) {
+            double want = 0.0;
+            for (int i = 0; i < 4; i++)
+                if (n >= at[i])
+                    want += height[i] * h[n - at[i]];
+            worst = std::max(worst, std::fabs(out[n] - want));
+        }
+        check(worst < 1e-6, "graphic EQ convolves across blocks", worst);
+        check(h[126] == 0.0f && std::fabs(h[127]) > 0.1f, "graphic EQ keeps the 127-sample latency", h[127]);
+    }
+
     cfg = flat;
     cfg.preamp_db = -12.0;
     g = gain_db(cfg, 1000.0);
