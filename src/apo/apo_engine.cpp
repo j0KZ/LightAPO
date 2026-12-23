@@ -253,7 +253,9 @@ bool EqEngine::init(const LightEqConfig& config, double sampleRate, int channels
         block_size_ = kBlockSize;
         fft_size_ = block_size_ * 2;
         partitions_ = (kFirLength + block_size_ - 1) / block_size_;
-        h_spec_.assign((size_t)partitions_ * fft_size_, { 0.0f, 0.0f });
+        // The signals are real, so bins above block_size_ mirror the ones below: keep only 0..block_size_.
+        const int bins = block_size_ + 1;
+        h_spec_.assign((size_t)partitions_ * bins, { 0.0f, 0.0f });
         scratch_x_.assign(fft_size_, { 0.0f, 0.0f });
         scratch_y_.assign(fft_size_, { 0.0f, 0.0f });
 
@@ -264,8 +266,8 @@ bool EqEngine::init(const LightEqConfig& config, double sampleRate, int channels
             for (int k = 0; k < block_size_ && base + k < kFirLength; k++)
                 tmp[k].re = fir_[base + k];
             fft(tmp, false);
-            ComplexF* dst = &h_spec_[(size_t)p * fft_size_];
-            for (int k = 0; k < fft_size_; k++)
+            ComplexF* dst = &h_spec_[(size_t)p * bins];
+            for (int k = 0; k < bins; k++)
                 dst[k] = { (float)tmp[k].re, (float)tmp[k].im };
         }
     } else if (delay_only_) {
@@ -281,7 +283,7 @@ bool EqEngine::init(const LightEqConfig& config, double sampleRate, int channels
         c.in_count = 0;
         if (has_graphic_) {
             c.in_block.assign(block_size_, 0.0);
-            c.xhist.assign((size_t)partitions_ * fft_size_, ComplexF{ 0.0f, 0.0f });
+            c.xhist.assign((size_t)partitions_ * (block_size_ + 1), ComplexF{ 0.0f, 0.0f });
             c.hist_write = 0;
             c.tail.assign(block_size_, 0.0);
             c.out_cap = block_size_ * 4;
@@ -325,6 +327,7 @@ void EqEngine::process_block(ChannelState& ch)
     const int M = fft_size_;
     const int B = block_size_;
     const int P = partitions_;
+    const int bins = B + 1;
 
     std::vector<ComplexF>& x = scratch_x_;
     std::vector<ComplexF>& y = scratch_y_;
@@ -337,20 +340,22 @@ void EqEngine::process_block(ChannelState& ch)
     fft_f(x, false);
 
     int w = ch.hist_write;
-    memcpy(&ch.xhist[(size_t)w * M], x.data(), sizeof(ComplexF) * M);
+    memcpy(&ch.xhist[(size_t)w * bins], x.data(), sizeof(ComplexF) * bins);
 
     for (int p = 0; p < P; p++) {
         int idx = w - p;
         if (idx < 0)
             idx += P;
-        const ComplexF* xp = &ch.xhist[(size_t)idx * M];
-        const ComplexF* hp = &h_spec_[(size_t)p * M];
-        for (int k = 0; k < M; k++) {
+        const ComplexF* xp = &ch.xhist[(size_t)idx * bins];
+        const ComplexF* hp = &h_spec_[(size_t)p * bins];
+        for (int k = 0; k < bins; k++) {
             y[k].re += hp[k].re * xp[k].re - hp[k].im * xp[k].im;
             y[k].im += hp[k].re * xp[k].im + hp[k].im * xp[k].re;
         }
     }
 
+    for (int k = 1; k < B; k++)
+        y[M - k] = { y[k].re, -y[k].im };
     fft_f(y, true);
     const double scale = 1.0 / M;
     for (int i = 0; i < B; i++) {

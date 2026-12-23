@@ -2,6 +2,13 @@
 
 Short internal handoff between models, chats and sessions. Newest entry first. Add date, commit/tag, files touched, summary, verification and open follow-ups. No secrets or machine-specific data.
 
+## 2026-12-23 - graphic EQ uses about half the CPU (not merged)
+
+- Branch `perf/eq-half-spectrum`, on top of v1.2.29. `src/apo/apo_engine.cpp`: the audio and the filter are real, so the upper half of each 256-bin spectrum mirrors the lower half. `h_spec_` and `xhist` now keep bins 0 to 128 and `process_block()` rebuilds the rest before the inverse FFT.
+- `src/tests/test_engine.cpp`: two new checks, convolution across blocks and the 127-sample latency.
+- Verified: engine and tests built with Visual Studio 2022 and the flags of `build.bat`, `test_engine` exit 0. Stereo at 48 kHz went from 2.8 % to 1.5 % of one core on one PC. Against a double-precision reference the noise is 118.8 dB below the signal (119.3 dB before).
+- Not verified: installed build inside the Windows audio service.
+
 ## 2026-12-23 - v1.2.29 release
 
 - Release `v1.2.29` from `main`: recorder with per-application capture (WASAPI process loopback, `Stereo mix` / `Microphone` / `Stereo mix + Microphone` base plus optional `Application audio` selector; app replaces stereo mix, combined with a microphone source gives app + mic), global `Ctrl+Alt+R` start/stop hotkey, and automatic clipboard copy + Windows notification when a recording stops (GUI, tray or hotkey). Details in the entry below.
